@@ -556,20 +556,24 @@ export default function Home() {
               market.
             </p>
 
-            <div className="mt-8 flex flex-wrap gap-3">
-              <a
-                href="#catalogue"
-                className="rounded-full bg-cyan-400 px-6 py-3.5 font-bold text-black transition hover:bg-cyan-300"
-              >
-                Explore Collection ↗
-              </a>
-              <a
-                href="#valuation"
-                className="rounded-full border border-white/15 px-6 py-3.5 font-semibold transition hover:border-cyan-400/50 hover:bg-white/[0.04]"
-              >
-                AI Car Valuation
-              </a>
-            </div>
+            
+<div className="mt-8 flex flex-wrap gap-3">
+  <a
+    href={user ? "/maintenance" : "/login"}
+    className="group inline-flex items-center gap-3 rounded-full bg-cyan-400 px-6 py-3.5 font-bold text-black shadow-[0_8px_30px_rgba(34,211,238,0.15)] transition hover:-translate-y-1 hover:bg-cyan-300"
+  >
+    My Maintenance
+    <span className="transition-transform group-hover:translate-x-1">↗</span>
+  </a>
+
+  <a
+    href="#valuation"
+    className="rounded-full border border-white/15 px-6 py-3.5 font-semibold transition hover:border-cyan-400/50 hover:bg-white/[0.04]"
+  >
+    AI Car Valuation
+  </a>
+</div>
+
 
             <div className="mt-10 grid max-w-lg grid-cols-3 border-t border-white/10 pt-6">
               <div>

@@ -169,6 +169,7 @@ export default function ProfilePage() {
 
   return (
     <main className="min-h-screen overflow-hidden bg-[#07090d] text-white">
+      {/* Navigation */}
       <header className="border-b border-white/[0.08] bg-[#07090d]/90 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 md:px-8">
           <Link href="/" className="flex items-center gap-3">
@@ -201,6 +202,13 @@ export default function ProfilePage() {
               Dashboard
             </Link>
 
+            <Link
+              href="/maintenance"
+              className="text-sm font-semibold text-cyan-400 transition hover:text-cyan-300"
+            >
+              Maintenance
+            </Link>
+
             <button
               onClick={handleLogout}
               className="rounded-full border border-white/15 px-4 py-2 text-sm font-semibold transition hover:border-red-400/50 hover:text-red-300"
@@ -211,6 +219,7 @@ export default function ProfilePage() {
         </div>
       </header>
 
+      {/* Profile Content */}
       <section className="relative mx-auto max-w-5xl px-5 py-14 md:px-8 md:py-20">
         <div className="pointer-events-none absolute -right-40 top-20 h-96 w-96 rounded-full bg-cyan-500/[0.08] blur-[130px]" />
 
@@ -227,7 +236,9 @@ export default function ProfilePage() {
             Manage your personal information and account details.
           </p>
 
+          {/* Profile Information */}
           <div className="mt-12 grid gap-7 md:grid-cols-[0.8fr_1.2fr]">
+            {/* Account Card */}
             <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-8">
               <div className="flex h-20 w-20 items-center justify-center rounded-2xl border border-cyan-400/30 bg-cyan-400/10 text-2xl font-black text-cyan-300">
                 {initials || "D"}
@@ -256,8 +267,11 @@ export default function ProfilePage() {
               </div>
             </div>
 
+            {/* Personal Information */}
             <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-7 md:p-9">
-              <h2 className="text-xl font-bold">Personal Information</h2>
+              <h2 className="text-xl font-bold">
+                Personal Information
+              </h2>
 
               <p className="mt-2 text-sm text-zinc-500">
                 Update the information associated with your account.
@@ -320,6 +334,47 @@ export default function ProfilePage() {
             </div>
           </div>
 
+          {/* My Maintenance Card */}
+          <div className="group relative mt-7 overflow-hidden rounded-3xl border border-cyan-400/20 bg-gradient-to-br from-cyan-400/[0.08] to-white/[0.02] p-7 transition duration-300 hover:border-cyan-400/40 md:p-8">
+            <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-cyan-400/[0.08] blur-[80px] transition group-hover:bg-cyan-400/[0.15]" />
+
+            <div className="relative flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <div className="flex items-center gap-3">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-cyan-400/20 bg-cyan-400/10 text-2xl">
+                    🔧
+                  </div>
+
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-[0.25em] text-cyan-400">
+                      Vehicle Care
+                    </p>
+
+                    <h2 className="mt-1 text-xl font-black">
+                      My Maintenance
+                    </h2>
+                  </div>
+                </div>
+
+                <p className="mt-4 max-w-xl text-sm leading-6 text-zinc-400">
+                  Keep track of your vehicle services, maintenance
+                  history and upcoming service dates in one place.
+                </p>
+              </div>
+
+              <Link
+                href="/maintenance"
+                className="inline-flex shrink-0 items-center justify-center gap-3 rounded-full bg-cyan-400 px-6 py-3.5 text-sm font-bold text-black shadow-lg shadow-cyan-400/10 transition hover:-translate-y-0.5 hover:bg-cyan-300"
+              >
+                Open Maintenance
+                <span className="transition-transform group-hover:translate-x-1">
+                  ↗
+                </span>
+              </Link>
+            </div>
+          </div>
+
+          {/* Account ID */}
           <div className="mt-7 rounded-2xl border border-white/10 bg-white/[0.02] p-6">
             <p className="text-xs uppercase tracking-[0.2em] text-zinc-500">
               Account ID
@@ -330,6 +385,7 @@ export default function ProfilePage() {
             </p>
           </div>
 
+          {/* Back Link */}
           <div className="mt-10 text-center">
             <Link
               href="/"
