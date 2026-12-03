@@ -1,0 +1,301 @@
+
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/src/lib/supabase/client";
+
+export default function ProfilePage() {
+  const router = useRouter();
+
+  const [user, setUser] = useState<any>(null);
+  const [fullName, setFullName] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const supabase = createClient();
+    let mounted = true;
+
+    async function loadProfile() {
+      try {
+        const {
+          data: { user },
+          error,
+        } = await supabase.auth.getUser();
+
+        if (error || !user) {
+          router.replace("/login");
+          return;
+        }
+
+        if (mounted) {
+          setUser(user);
+          setFullName(user.user_metadata?.full_name || "");
+        }
+      } catch {
+        if (mounted) {
+          setError("Unable to load your profile.");
+        }
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    }
+
+    loadProfile();
+
+    return () => {
+      mounted = false;
+    };
+  }, [router]);
+
+  async function handleSave(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+
+    setSaving(true);
+    setMessage("");
+    setError("");
+
+    try {
+      const supabase = createClient();
+
+      const { data, error } = await supabase.auth.updateUser({
+        data: {
+          full_name: fullName.trim(),
+        },
+      });
+
+      if (error) throw error;
+
+      setUser(data.user);
+      setMessage("Your profile has been updated successfully.");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to update your profile."
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleLogout() {
+    const supabase = createClient();
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      setError("Unable to sign out. Please try again.");
+      return;
+    }
+
+    router.replace("/");
+    router.refresh();
+  }
+
+  if (loading) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#07090d] text-white">
+        <p className="animate-pulse text-sm text-zinc-400">
+          Loading your profile...
+        </p>
+      </main>
+    );
+  }
+
+  if (!user) return null;
+
+  const name =
+    user.user_metadata?.full_name ||
+    user.email?.split("@")[0] ||
+    "Driver";
+
+  const initials = name
+    .split(" ")
+    .filter(Boolean)
+    .map((part: string) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
+  const joinedDate = user.created_at
+    ? new Date(user.created_at).toLocaleDateString("en-US", {
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+      })
+    : "Unavailable";
+
+  return (
+    <main className="min-h-screen overflow-hidden bg-[#07090d] text-white">
+      <header className="border-b border-white/[0.08] bg-[#07090d]/90 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 md:px-8">
+          <Link href="/" className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-400/30 bg-cyan-400/10 font-black text-cyan-300">
+              A
+            </div>
+            <div>
+              <p className="text-lg font-black">
+                AutoSpec <span className="text-cyan-400">AI</span>
+              </p>
+              <p className="text-[9px] uppercase tracking-[0.3em] text-zinc-500">
+                Intelligent automotive
+              </p>
+            </div>
+          </Link>
+
+          <div className="flex items-center gap-3 sm:gap-5">
+  <Link
+    href="/"
+    className="text-sm font-semibold text-zinc-400 transition hover:text-cyan-300"
+  >
+    Home
+  </Link>
+
+  <Link
+    href="/dashboard"
+    className="text-sm font-semibold text-zinc-400 transition hover:text-cyan-300"
+  >
+    Dashboard
+  </Link>
+
+  <button
+    onClick={handleLogout}
+    className="rounded-full border border-white/15 px-4 py-2 text-sm font-semibold transition hover:border-red-400/50 hover:text-red-300"
+  >
+    Logout
+  </button>
+</div>
+
+        </div>
+      </header>
+
+      <section className="relative mx-auto max-w-5xl px-5 py-14 md:px-8 md:py-20">
+        <div className="pointer-events-none absolute -right-40 top-20 h-96 w-96 rounded-full bg-cyan-500/[0.08] blur-[130px]" />
+
+        <div className="relative">
+          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-cyan-400">
+            Account Settings
+          </p>
+
+          <h1 className="mt-4 text-4xl font-black tracking-tight sm:text-5xl">
+            My Profile<span className="text-cyan-400">.</span>
+          </h1>
+
+          <p className="mt-4 text-zinc-400">
+            Manage your personal information and account details.
+          </p>
+
+          <div className="mt-12 grid gap-7 md:grid-cols-[0.8fr_1.2fr]">
+            <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-8">
+              <div className="flex h-20 w-20 items-center justify-center rounded-2xl border border-cyan-400/30 bg-cyan-400/10 text-2xl font-black text-cyan-300">
+                {initials || "D"}
+              </div>
+
+              <h2 className="mt-6 text-2xl font-bold">{name}</h2>
+
+              <p className="mt-2 break-all text-sm text-zinc-400">
+                {user.email}
+              </p>
+
+              <div className="mt-8 border-t border-white/10 pt-6">
+                <p className="text-[10px] uppercase tracking-[0.25em] text-zinc-500">
+                  Member Since
+                </p>
+                <p className="mt-3 text-sm font-semibold text-zinc-200">
+                  {joinedDate}
+                </p>
+              </div>
+
+              <div className="mt-6">
+                <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1.5 text-xs font-semibold text-emerald-300">
+                  Active Account
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-7 md:p-9">
+              <h2 className="text-xl font-bold">Personal Information</h2>
+              <p className="mt-2 text-sm text-zinc-500">
+                Update the information associated with your account.
+              </p>
+
+              <form onSubmit={handleSave} className="mt-8 space-y-6">
+                <div>
+                  <label className="mb-2 block text-sm font-medium text-zinc-300">
+                    Full Name
+                  </label>
+                  <input
+                    type="text"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    required
+                    maxLength={80}
+                    placeholder="Enter your full name"
+                    className="w-full rounded-xl border border-white/10 bg-black/30 px-4 py-3.5 text-white outline-none transition placeholder:text-zinc-600 focus:border-cyan-400/60"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-medium text-zinc-300">
+                    Email Address
+                  </label>
+                  <input
+                    type="email"
+                    value={user.email || ""}
+                    disabled
+                    className="w-full cursor-not-allowed rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3.5 text-zinc-500 outline-none"
+                  />
+                  <p className="mt-2 text-xs text-zinc-600">
+                    Email address cannot be changed here.
+                  </p>
+                </div>
+
+                {message && (
+                  <p className="rounded-xl border border-emerald-400/20 bg-emerald-400/10 p-3 text-sm text-emerald-300">
+                    {message}
+                  </p>
+                )}
+
+                {error && (
+                  <p className="rounded-xl border border-red-400/20 bg-red-400/10 p-3 text-sm text-red-300">
+                    {error}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={saving || !fullName.trim()}
+                  className="w-full rounded-xl bg-cyan-400 px-6 py-3.5 font-bold text-black transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {saving ? "Saving Changes..." : "Save Changes"}
+                </button>
+              </form>
+            </div>
+          </div>
+
+          <div className="mt-7 rounded-2xl border border-white/10 bg-white/[0.02] p-6">
+            <p className="text-xs uppercase tracking-[0.2em] text-zinc-500">
+              Account ID
+            </p>
+            <p className="mt-3 break-all font-mono text-xs text-zinc-400">
+              {user.id}
+            </p>
+          </div>
+
+          <div className="mt-10 text-center">
+            <Link
+              href="/"
+              className="text-sm text-zinc-500 transition hover:text-cyan-300"
+            >
+              ← Back to AutoSpec AI
+            </Link>
+          </div>
+        </div>
+      </section>
+    </main>
+  );
+}
