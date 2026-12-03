@@ -1,9 +1,11 @@
 
 
 "use client";
-
+import { createClient } from "@/src/lib/supabase/client";
+import ThemeSelector from "./dashboard/theme-selector";
 import { useEffect, useMemo, useState } from "react";
 
+import { applyTheme, themes, type ThemeName } from "./dashboard/theme-selector";
 type Car = {
   id: number | string;
   brand: string;
@@ -146,6 +148,17 @@ function getListings(result: ValuationResult) {
 }
 
 export default function Home() {
+  // Reuse the theme selected on the Dashboard.
+  useEffect(() => {
+    const savedTheme = localStorage.getItem("autospec-theme");
+
+    if (savedTheme && Object.prototype.hasOwnProperty.call(themes, savedTheme)) {
+      applyTheme(savedTheme as ThemeName);
+    } else {
+      applyTheme("fire");
+    }
+  }, []);
+
   const [cars, setCars] = useState<Car[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -158,6 +171,9 @@ export default function Home() {
   const [activeCar, setActiveCar] = useState<Car | null>(null);
   const [selectedColor, setSelectedColor] = useState("Blue");
 
+  const [user, setUser] = useState<any>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+
   const [valuationForm, setValuationForm] = useState(
     initialValuationForm
   );
@@ -165,6 +181,53 @@ export default function Home() {
   const [valuationError, setValuationError] = useState("");
   const [valuationResult, setValuationResult] =
     useState<ValuationResult | null>(null);
+
+
+  // Authentication state
+
+  // MongoDB authentication state
+  useEffect(() => {
+    let mounted = true;
+
+    async function checkUser() {
+      try {
+        const response = await fetch("/api/auth/me", {
+          method: "GET",
+          cache: "no-store",
+        });
+
+        if (!response.ok) {
+          if (mounted) setUser(null);
+          return;
+        }
+
+        const data = await response.json();
+
+        if (mounted) {
+          setUser(data.user ?? null);
+        }
+      } catch (error) {
+        console.error("Auth check failed:", error);
+
+        if (mounted) {
+          setUser(null);
+        }
+      } finally {
+        if (mounted) {
+          setAuthLoading(false);
+        }
+      }
+    }
+
+    checkUser();
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+
+ 
 
   useEffect(() => {
     let cancelled = false;
@@ -348,6 +411,43 @@ export default function Home() {
 
   return (
     <main className="min-h-screen overflow-x-hidden bg-[#07090d] text-white">
+      <style jsx global>{`
+        main [class*="text-cyan-"] {
+          color: var(--theme-accent) !important;
+        }
+
+        main [class*="border-cyan-"] {
+          border-color: var(--theme-border) !important;
+        }
+
+        main [class~="bg-cyan-400"] {
+          background-color: var(--theme-accent) !important;
+        }
+
+        main [class*="bg-cyan-"][class*="/"] {
+          background-color: var(--theme-soft) !important;
+        }
+
+        main [class*="bg-cyan-500"] {
+          background-color: var(--theme-soft) !important;
+        }
+
+        main [class*="hover:bg-cyan-"]:hover {
+          background-color: var(--theme-soft) !important;
+        }
+
+        main [class*="hover:border-cyan-"]:hover {
+          border-color: var(--theme-border) !important;
+        }
+
+        main [class*="hover:text-cyan-"]:hover {
+          color: var(--theme-accent) !important;
+        }
+
+        main [class*="focus:border-cyan-"]:focus {
+          border-color: var(--theme-accent) !important;
+        }
+      `}</style>
       {/* Navigation */}
       <header className="sticky top-0 z-40 border-b border-white/[0.08] bg-[#07090d]/90 backdrop-blur-2xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 md:px-8">
@@ -366,6 +466,7 @@ export default function Home() {
           </a>
 
           <nav className="hidden items-center gap-7 text-sm text-zinc-400 lg:flex">
+
             <a href="#catalogue" className="transition hover:text-cyan-300">
               Explore Cars
             </a>
@@ -375,14 +476,60 @@ export default function Home() {
             <a href="#how-it-works" className="transition hover:text-cyan-300">
               How It Works
             </a>
+<ThemeSelector />
           </nav>
 
-          <a
-            href="#valuation"
-            className="rounded-full bg-cyan-400 px-4 py-2.5 text-sm font-bold text-black transition hover:bg-cyan-300 sm:px-5"
-          >
-            Value My Car ↗
-          </a>
+          <div className="flex items-center gap-3">
+  {authLoading ? (
+    <div className="h-10 w-24 animate-pulse rounded-full bg-white/10" />
+  ) : user ? (
+    <>
+      <a
+  href="/dashboard"
+  className="rounded-full border border-cyan-400/30 bg-cyan-400/10 px-4 py-2.5 text-sm font-semibold text-cyan-300 transition hover:bg-cyan-400/20"
+>
+  Dashboard
+</a>
+
+<a
+  href="/profile"
+  className="rounded-full border border-white/15 px-4 py-2.5 text-sm font-semibold text-white transition hover:border-cyan-400/50 hover:text-cyan-300"
+>
+  Profile
+</a>
+            <button
+        onClick={async () => {
+          try {
+            await fetch("/api/auth/logout", {
+              method: "POST",
+            });
+          } finally {
+            window.location.reload();
+          }
+        }}
+        className="rounded-full bg-cyan-400 px-4 py-2.5 text-sm font-bold text-black transition hover:bg-cyan-300 sm:px-5"
+      >
+        Logout
+      </button>
+    </>
+  ) : (
+    <>
+      <a
+        href="/login"
+        className="rounded-full border border-white/15 px-4 py-2.5 text-sm font-semibold text-white transition hover:border-cyan-400/50 hover:text-cyan-300"
+      >
+        Sign In
+      </a>
+
+      <a
+        href="/signup"
+        className="rounded-full bg-cyan-400 px-4 py-2.5 text-sm font-bold text-black transition hover:bg-cyan-300 sm:px-5"
+      >
+        Get Started
+      </a>
+    </>
+  )}
+</div>
         </div>
       </header>
 
