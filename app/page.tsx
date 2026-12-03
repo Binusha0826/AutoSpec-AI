@@ -1,7 +1,6 @@
 
 
 "use client";
-import { createClient } from "@/src/lib/supabase/client";
 import ThemeSelector from "./dashboard/theme-selector";
 import { useEffect, useMemo, useState } from "react";
 

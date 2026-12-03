@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/src/lib/supabase/client";
+
 
 type MaintenanceRecord = {
   id: number;
@@ -15,7 +15,7 @@ type MaintenanceRecord = {
 
 export default function MaintenancePage() {
   const router = useRouter();
-  const supabase = createClient();
+  
 
   const [loading, setLoading] = useState(true);
   const [records, setRecords] = useState<MaintenanceRecord[]>([]);
@@ -28,19 +28,43 @@ export default function MaintenancePage() {
   const [notes, setNotes] = useState("");
 
   useEffect(() => {
-    async function checkUser() {
-      const { data: { user }, error } = await supabase.auth.getUser();
+  let mounted = true;
 
-      if (error || !user) {
+  async function checkUser() {
+    try {
+      const response = await fetch("/api/auth/me", {
+        method: "GET",
+        cache: "no-store",
+      });
+
+      if (!response.ok) {
         router.replace("/login");
         return;
       }
 
-      setLoading(false);
-    }
+      const data = await response.json();
 
-    checkUser();
-  }, [router]);
+      if (!data.user) {
+        router.replace("/login");
+        return;
+      }
+    } catch (error) {
+      console.error("Auth check failed:", error);
+      router.replace("/login");
+    } finally {
+      if (mounted) {
+        setLoading(false);
+      }
+    }
+  }
+
+  checkUser();
+
+  return () => {
+    mounted = false;
+  };
+}, [router]);
+
 
   function addRecord(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();

@@ -1,15 +1,21 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/src/lib/supabase/client";
+
+type ProfileUser = {
+  id: string;
+  name: string;
+  email: string;
+  createdAt?: string;
+};
 
 export default function ProfilePage() {
   const router = useRouter();
 
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<ProfileUser | null>(null);
   const [fullName, setFullName] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -17,28 +23,37 @@ export default function ProfilePage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const supabase = createClient();
     let mounted = true;
 
     async function loadProfile() {
       try {
-        const {
-          data: { user },
-          error,
-        } = await supabase.auth.getUser();
+        const response = await fetch("/api/auth/me", {
+          method: "GET",
+          cache: "no-store",
+        });
 
-        if (error || !user) {
+        if (response.status === 401) {
           router.replace("/login");
           return;
         }
 
-        if (mounted) {
-          setUser(user);
-          setFullName(user.user_metadata?.full_name || "");
+        const data = await response.json();
+
+        if (!response.ok || !data.user) {
+          throw new Error(data.error || "Unable to load your profile.");
         }
-      } catch {
+
         if (mounted) {
-          setError("Unable to load your profile.");
+          setUser(data.user);
+          setFullName(data.user.name || "");
+        }
+      } catch (err) {
+        if (mounted) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Unable to load your profile."
+          );
         }
       } finally {
         if (mounted) setLoading(false);
@@ -52,7 +67,7 @@ export default function ProfilePage() {
     };
   }, [router]);
 
-  async function handleSave(e: React.FormEvent<HTMLFormElement>) {
+  async function handleSave(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
     setSaving(true);
@@ -60,17 +75,24 @@ export default function ProfilePage() {
     setError("");
 
     try {
-      const supabase = createClient();
-
-      const { data, error } = await supabase.auth.updateUser({
-        data: {
-          full_name: fullName.trim(),
+      const response = await fetch("/api/auth/profile", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
         },
+        body: JSON.stringify({
+          name: fullName.trim(),
+        }),
       });
 
-      if (error) throw error;
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Unable to update your profile.");
+      }
 
       setUser(data.user);
+      setFullName(data.user.name);
       setMessage("Your profile has been updated successfully.");
     } catch (err) {
       setError(
@@ -84,16 +106,26 @@ export default function ProfilePage() {
   }
 
   async function handleLogout() {
-    const supabase = createClient();
-    const { error } = await supabase.auth.signOut();
+    setError("");
 
-    if (error) {
-      setError("Unable to sign out. Please try again.");
-      return;
+    try {
+      const response = await fetch("/api/auth/logout", {
+        method: "POST",
+      });
+
+      if (!response.ok) {
+        throw new Error("Unable to sign out. Please try again.");
+      }
+
+      router.replace("/");
+      router.refresh();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to sign out. Please try again."
+      );
     }
-
-    router.replace("/");
-    router.refresh();
   }
 
   if (loading) {
@@ -106,23 +138,29 @@ export default function ProfilePage() {
     );
   }
 
-  if (!user) return null;
+  if (!user) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#07090d] px-5 text-white">
+        <p className="text-sm text-red-300">
+          {error || "Unable to load your profile."}
+        </p>
+      </main>
+    );
+  }
 
   const name =
-    user.user_metadata?.full_name ||
-    user.email?.split("@")[0] ||
-    "Driver";
+    user.name || user.email?.split("@")[0] || "Driver";
 
   const initials = name
     .split(" ")
     .filter(Boolean)
-    .map((part: string) => part[0])
+    .map((part) => part[0])
     .join("")
     .slice(0, 2)
     .toUpperCase();
 
-  const joinedDate = user.created_at
-    ? new Date(user.created_at).toLocaleDateString("en-US", {
+  const joinedDate = user.createdAt
+    ? new Date(user.createdAt).toLocaleDateString("en-US", {
         year: "numeric",
         month: "long",
         day: "numeric",
@@ -137,6 +175,7 @@ export default function ProfilePage() {
             <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-400/30 bg-cyan-400/10 font-black text-cyan-300">
               A
             </div>
+
             <div>
               <p className="text-lg font-black">
                 AutoSpec <span className="text-cyan-400">AI</span>
@@ -148,28 +187,27 @@ export default function ProfilePage() {
           </Link>
 
           <div className="flex items-center gap-3 sm:gap-5">
-  <Link
-    href="/"
-    className="text-sm font-semibold text-zinc-400 transition hover:text-cyan-300"
-  >
-    Home
-  </Link>
+            <Link
+              href="/"
+              className="text-sm font-semibold text-zinc-400 transition hover:text-cyan-300"
+            >
+              Home
+            </Link>
 
-  <Link
-    href="/dashboard"
-    className="text-sm font-semibold text-zinc-400 transition hover:text-cyan-300"
-  >
-    Dashboard
-  </Link>
+            <Link
+              href="/dashboard"
+              className="text-sm font-semibold text-zinc-400 transition hover:text-cyan-300"
+            >
+              Dashboard
+            </Link>
 
-  <button
-    onClick={handleLogout}
-    className="rounded-full border border-white/15 px-4 py-2 text-sm font-semibold transition hover:border-red-400/50 hover:text-red-300"
-  >
-    Logout
-  </button>
-</div>
-
+            <button
+              onClick={handleLogout}
+              className="rounded-full border border-white/15 px-4 py-2 text-sm font-semibold transition hover:border-red-400/50 hover:text-red-300"
+            >
+              Logout
+            </button>
+          </div>
         </div>
       </header>
 
@@ -205,6 +243,7 @@ export default function ProfilePage() {
                 <p className="text-[10px] uppercase tracking-[0.25em] text-zinc-500">
                   Member Since
                 </p>
+
                 <p className="mt-3 text-sm font-semibold text-zinc-200">
                   {joinedDate}
                 </p>
@@ -219,6 +258,7 @@ export default function ProfilePage() {
 
             <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-7 md:p-9">
               <h2 className="text-xl font-bold">Personal Information</h2>
+
               <p className="mt-2 text-sm text-zinc-500">
                 Update the information associated with your account.
               </p>
@@ -228,6 +268,7 @@ export default function ProfilePage() {
                   <label className="mb-2 block text-sm font-medium text-zinc-300">
                     Full Name
                   </label>
+
                   <input
                     type="text"
                     value={fullName}
@@ -243,12 +284,14 @@ export default function ProfilePage() {
                   <label className="mb-2 block text-sm font-medium text-zinc-300">
                     Email Address
                   </label>
+
                   <input
                     type="email"
                     value={user.email || ""}
                     disabled
                     className="w-full cursor-not-allowed rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3.5 text-zinc-500 outline-none"
                   />
+
                   <p className="mt-2 text-xs text-zinc-600">
                     Email address cannot be changed here.
                   </p>
@@ -281,6 +324,7 @@ export default function ProfilePage() {
             <p className="text-xs uppercase tracking-[0.2em] text-zinc-500">
               Account ID
             </p>
+
             <p className="mt-3 break-all font-mono text-xs text-zinc-400">
               {user.id}
             </p>

@@ -19,7 +19,7 @@ export async function GET() {
 
     await connectDB();
 
-    const user = await User.findById(session.userId).select("name email");
+    const user = await User.findById(session.userId).select("name email createdAt");
 
     if (!user) {
       return NextResponse.json(
@@ -33,6 +33,7 @@ export async function GET() {
         id: user._id.toString(),
         name: user.name,
         email: user.email,
+createdAt: user.createdAt,
       },
     });
   } catch (error) {
