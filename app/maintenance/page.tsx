@@ -1,94 +1,277 @@
+
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 
+type MaintenanceType =
+  | "service"
+  | "revenue_license"
+  | "insurance"
+  | "emission_test";
 
 type MaintenanceRecord = {
-  id: number;
+  _id: string;
   vehicle: string;
-  service: string;
-  date: string;
-  nextDate: string;
-  notes: string;
+  type: MaintenanceType;
+  title: string;
+  lastDate?: string;
+  dueDate: string;
+  notes?: string;
 };
+
+const typeLabels: Record<MaintenanceType, string> = {
+  service: "Vehicle Service",
+  revenue_license: "Revenue Licence",
+  insurance: "Insurance",
+  emission_test: "Emission Test",
+};
+
+const initialForm = {
+  vehicle: "",
+  type: "service" as MaintenanceType,
+  title: "Oil Change",
+  lastDate: "",
+  dueDate: "",
+  notes: "",
+};
+
+function formatDate(value?: string) {
+  if (!value) return "Not specified";
+
+  return new Date(value).toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function dateForInput(value?: string) {
+  if (!value) return "";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "";
+
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+
+function getStatus(dueDate: string) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const due = new Date(dueDate);
+  due.setHours(0, 0, 0, 0);
+
+  const days = Math.ceil(
+    (due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)
+  );
+
+  if (days < 0) {
+    return {
+      label: "Overdue",
+      color: "text-red-400",
+      bg: "bg-red-500/10 border-red-500/20",
+    };
+  }
+
+  if (days === 0) {
+    return {
+      label: "Due Today",
+      color: "text-red-400",
+      bg: "bg-red-500/10 border-red-500/20",
+    };
+  }
+
+  if (days <= 7) {
+    return {
+      label: `Due in ${days} days`,
+      color: "text-amber-400",
+      bg: "bg-amber-500/10 border-amber-500/20",
+    };
+  }
+
+  return {
+    label: "Upcoming",
+    color: "text-emerald-400",
+    bg: "bg-emerald-500/10 border-emerald-500/20",
+  };
+}
 
 export default function MaintenancePage() {
   const router = useRouter();
-  
 
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [records, setRecords] = useState<MaintenanceRecord[]>([]);
   const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [error, setError] = useState("");
 
-  const [vehicle, setVehicle] = useState("");
-  const [service, setService] = useState("Oil Change");
-  const [date, setDate] = useState("");
-  const [nextDate, setNextDate] = useState("");
-  const [notes, setNotes] = useState("");
+  const [form, setForm] = useState(initialForm);
 
-  useEffect(() => {
-  let mounted = true;
-
-  async function checkUser() {
+  const loadRecords = useCallback(async () => {
     try {
-      const response = await fetch("/api/auth/me", {
-        method: "GET",
+      const response = await fetch("/api/maintenance", {
         cache: "no-store",
       });
 
-      if (!response.ok) {
+      if (response.status === 401) {
         router.replace("/login");
         return;
       }
 
       const data = await response.json();
 
-      if (!data.user) {
-        router.replace("/login");
-        return;
+      if (!response.ok) {
+        throw new Error(data.message || "Failed to load records");
       }
-    } catch (error) {
-      console.error("Auth check failed:", error);
-      router.replace("/login");
+
+      setRecords(data.records || []);
+    } catch (err) {
+      console.error(err);
+      setError("Unable to load maintenance records.");
     } finally {
-      if (mounted) {
-        setLoading(false);
+      setLoading(false);
+    }
+  }, [router]);
+
+  useEffect(() => {
+    loadRecords();
+  }, [loadRecords]);
+
+  function resetForm() {
+    setForm(initialForm);
+    setEditingId(null);
+    setShowForm(false);
+    setError("");
+  }
+
+  function updateField(
+    field: keyof typeof initialForm,
+    value: string
+  ) {
+    setForm((previous) => ({
+      ...previous,
+      [field]: value,
+    }));
+  }
+
+  async function saveRecord(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError("");
+
+    if (!form.vehicle.trim() || !form.title.trim() || !form.dueDate) {
+      setError("Please complete all required fields.");
+      return;
+    }
+
+    if (form.lastDate && form.dueDate < form.lastDate) {
+      setError("Due date cannot be earlier than the last service date.");
+      return;
+    }
+
+    setSaving(true);
+
+    try {
+      const payload = {
+        ...form,
+        vehicle: form.vehicle.trim(),
+        title: form.title.trim(),
+        notes: form.notes.trim(),
+        lastDate: form.lastDate || undefined,
+      };
+
+      const response = await fetch("/api/maintenance", {
+        method: editingId ? "PATCH" : "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(
+          editingId ? { ...payload, id: editingId } : payload
+        ),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Could not save record.");
       }
+
+      await loadRecords();
+      resetForm();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Something went wrong."
+      );
+    } finally {
+      setSaving(false);
     }
   }
 
-  checkUser();
+  function editRecord(record: MaintenanceRecord) {
+    setForm({
+      vehicle: record.vehicle,
+      type: record.type,
+      title: record.title,
+      lastDate: dateForInput(record.lastDate),
+      dueDate: dateForInput(record.dueDate),
+      notes: record.notes || "",
+    });
 
-  return () => {
-    mounted = false;
-  };
-}, [router]);
+    setEditingId(record._id);
+    setShowForm(true);
+    setError("");
 
-
-  function addRecord(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-
-    if (!vehicle.trim() || !date || !nextDate) return;
-
-    const newRecord: MaintenanceRecord = {
-      id: Date.now(),
-      vehicle,
-      service,
-      date,
-      nextDate,
-      notes,
-    };
-
-    setRecords((previous) => [newRecord, ...previous]);
-
-    setVehicle("");
-    setService("Oil Change");
-    setDate("");
-    setNextDate("");
-    setNotes("");
-    setShowForm(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
+
+  async function deleteRecord(id: string) {
+    if (!window.confirm("Delete this maintenance record?")) return;
+
+    setError("");
+
+    try {
+      const response = await fetch("/api/maintenance", {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ id }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Could not delete record.");
+      }
+
+      await loadRecords();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Delete failed."
+      );
+    }
+  }
+
+  const upcomingCount = records.filter((record) => {
+    const due = new Date(record.dueDate);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return due >= today;
+  }).length;
+
+  const overdueCount = records.filter(
+    (record) => getStatus(record.dueDate).label === "Overdue"
+  ).length;
+
+  const vehicleCount = new Set(
+    records.map((record) => record.vehicle.toLowerCase())
+  ).size;
 
   if (loading) {
     return (
@@ -114,35 +297,43 @@ export default function MaintenancePage() {
             <p className="text-cyan-400 text-sm font-semibold tracking-widest">
               AUTOSPEC AI
             </p>
+
             <h1 className="text-4xl font-bold mt-2">
-              Car Maintenance Tracker
+              Vehicle Care Center
             </h1>
+
             <p className="text-white/50 mt-2">
-              Keep your vehicle maintenance organized.
+              Manage vehicle services, documents and expiry dates.
             </p>
           </div>
 
           <button
-            onClick={() => setShowForm(!showForm)}
+            onClick={() => {
+              if (showForm) {
+                resetForm();
+              } else {
+                setShowForm(true);
+                setError("");
+              }
+            }}
             className="rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-bold px-6 py-3"
           >
-            + Add Maintenance
+            + Add Record
           </button>
         </div>
 
-        <div className="grid md:grid-cols-3 gap-5 mb-10">
+        {error && (
+          <div className="mb-6 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-red-400">
+            {error}
+          </div>
+        )}
+
+        <div className="grid sm:grid-cols-2 md:grid-cols-4 gap-5 mb-10">
           {[
             { title: "Total Records", value: records.length },
-            {
-              title: "Upcoming Services",
-              value: records.filter(
-                (record) => new Date(record.nextDate) >= new Date()
-              ).length,
-            },
-            {
-              title: "Vehicles",
-              value: new Set(records.map((record) => record.vehicle)).size,
-            },
+            { title: "Upcoming", value: upcomingCount },
+            { title: "Overdue", value: overdueCount },
+            { title: "Vehicles", value: vehicleCount },
           ].map((item) => (
             <div
               key={item.title}
@@ -156,74 +347,103 @@ export default function MaintenancePage() {
 
         {showForm && (
           <form
-            onSubmit={addRecord}
+            onSubmit={saveRecord}
             className="rounded-2xl border border-white/10 bg-white/[0.04] p-6 mb-10 space-y-5"
           >
-            <h2 className="text-xl font-bold">Add Maintenance Record</h2>
+            <h2 className="text-xl font-bold">
+              {editingId ? "Edit Record" : "Add New Record"}
+            </h2>
 
             <div className="grid md:grid-cols-2 gap-5">
-              <input
-                required
-                value={vehicle}
-                onChange={(e) => setVehicle(e.target.value)}
-                placeholder="Vehicle name (e.g. Toyota Prius)"
-                className="bg-black/30 border border-white/10 rounded-xl p-4 outline-none"
-              />
-
-              <select
-                value={service}
-                onChange={(e) => setService(e.target.value)}
-                className="bg-[#111827] border border-white/10 rounded-xl p-4"
-              >
-                <option>Oil Change</option>
-                <option>Tire Check</option>
-                <option>Battery Check</option>
-                <option>Brake Service</option>
-                <option>Engine Service</option>
-                <option>Other</option>
-              </select>
-
               <label className="text-sm text-white/60">
-                Last Service Date
+                Vehicle Name *
                 <input
                   required
-                  type="date"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
+                  maxLength={100}
+                  value={form.vehicle}
+                  onChange={(e) => updateField("vehicle", e.target.value)}
+                  placeholder="e.g. Toyota Prius"
                   className="block w-full mt-2 bg-black/30 border border-white/10 rounded-xl p-4 text-white"
                 />
               </label>
 
               <label className="text-sm text-white/60">
-                Next Service Date
+                Record Category *
+                <select
+                  value={form.type}
+                  onChange={(e) =>
+                    updateField("type", e.target.value)
+                  }
+                  className="block w-full mt-2 bg-[#111827] border border-white/10 rounded-xl p-4 text-white"
+                >
+                  <option value="service">Vehicle Service</option>
+                  <option value="revenue_license">Revenue Licence</option>
+                  <option value="insurance">Insurance</option>
+                  <option value="emission_test">Emission Test</option>
+                </select>
+              </label>
+
+              <label className="text-sm text-white/60">
+                Service / Document Name *
+                <input
+                  required
+                  maxLength={100}
+                  value={form.title}
+                  onChange={(e) => updateField("title", e.target.value)}
+                  placeholder="e.g. Oil Change / Full Insurance"
+                  className="block w-full mt-2 bg-black/30 border border-white/10 rounded-xl p-4 text-white"
+                />
+              </label>
+
+              <label className="text-sm text-white/60">
+                Last Service / Issue Date
+                <input
+                  type="date"
+                  value={form.lastDate}
+                  onChange={(e) => updateField("lastDate", e.target.value)}
+                  className="block w-full mt-2 bg-black/30 border border-white/10 rounded-xl p-4 text-white"
+                />
+              </label>
+
+              <label className="text-sm text-white/60 md:col-span-2">
+                Next Service / Expiry Date *
                 <input
                   required
                   type="date"
-                  value={nextDate}
-                  onChange={(e) => setNextDate(e.target.value)}
+                  value={form.dueDate}
+                  onChange={(e) => updateField("dueDate", e.target.value)}
                   className="block w-full mt-2 bg-black/30 border border-white/10 rounded-xl p-4 text-white"
                 />
               </label>
             </div>
 
-            <textarea
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Additional notes..."
-              className="w-full bg-black/30 border border-white/10 rounded-xl p-4 min-h-24"
-            />
+            <label className="block text-sm text-white/60">
+              Additional Notes
+              <textarea
+                maxLength={1000}
+                value={form.notes}
+                onChange={(e) => updateField("notes", e.target.value)}
+                placeholder="Additional information..."
+                className="w-full mt-2 bg-black/30 border border-white/10 rounded-xl p-4 min-h-24 text-white"
+              />
+            </label>
 
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
               <button
                 type="submit"
-                className="bg-cyan-500 text-black font-bold rounded-xl px-6 py-3"
+                disabled={saving}
+                className="bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-black font-bold rounded-xl px-6 py-3"
               >
-                Save Record
+                {saving
+                  ? "Saving..."
+                  : editingId
+                    ? "Update Record"
+                    : "Save Record"}
               </button>
 
               <button
                 type="button"
-                onClick={() => setShowForm(false)}
+                onClick={resetForm}
                 className="border border-white/20 rounded-xl px-6 py-3"
               >
                 Cancel
@@ -233,36 +453,86 @@ export default function MaintenancePage() {
         )}
 
         <section>
-          <h2 className="text-2xl font-bold mb-5">Maintenance History</h2>
+          <h2 className="text-2xl font-bold mb-5">
+            Vehicle Records
+          </h2>
 
           {records.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-white/20 p-12 text-center">
               <p className="text-4xl mb-4">🚗</p>
-              <h3 className="text-xl font-semibold">No Maintenance Records</h3>
+              <h3 className="text-xl font-semibold">
+                No Records Yet
+              </h3>
               <p className="text-white/50 mt-2">
-                Add your first vehicle maintenance record.
+                Add your first service or vehicle document record.
               </p>
             </div>
           ) : (
             <div className="grid md:grid-cols-2 gap-5">
-              {records.map((record) => (
-                <div
-                  key={record.id}
-                  className="rounded-2xl border border-white/10 bg-white/[0.04] p-6"
-                >
-                  <p className="text-cyan-400 text-sm">{record.service}</p>
-                  <h3 className="text-xl font-bold mt-2">{record.vehicle}</h3>
-                  <p className="text-white/50 text-sm mt-4">
-                    Last Service: {record.date}
-                  </p>
-                  <p className="text-white/50 text-sm mt-2">
-                    Next Service: {record.nextDate}
-                  </p>
-                  {record.notes && (
-                    <p className="text-white/60 mt-4">{record.notes}</p>
-                  )}
-                </div>
-              ))}
+              {records.map((record) => {
+                const status = getStatus(record.dueDate);
+
+                return (
+                  <div
+                    key={record._id}
+                    className="rounded-2xl border border-white/10 bg-white/[0.04] p-6"
+                  >
+                    <div className="flex justify-between items-start gap-3">
+                      <div>
+                        <p className="text-cyan-400 text-sm">
+                          {typeLabels[record.type]}
+                        </p>
+
+                        <h3 className="text-xl font-bold mt-2">
+                          {record.vehicle}
+                        </h3>
+
+                        <p className="text-white/70 mt-1">
+                          {record.title}
+                        </p>
+                      </div>
+
+                      <span
+                        className={`text-xs border rounded-full px-3 py-1 whitespace-nowrap ${status.bg} ${status.color}`}
+                      >
+                        {status.label}
+                      </span>
+                    </div>
+
+                    <div className="mt-5 space-y-2 text-sm text-white/50">
+                      <p>
+                        Last Date: {formatDate(record.lastDate)}
+                      </p>
+
+                      <p>
+                        Due / Expiry Date: {formatDate(record.dueDate)}
+                      </p>
+                    </div>
+
+                    {record.notes && (
+                      <p className="text-white/60 text-sm mt-4 border-t border-white/10 pt-4">
+                        {record.notes}
+                      </p>
+                    )}
+
+                    <div className="flex gap-3 mt-6 pt-4 border-t border-white/10">
+                      <button
+                        onClick={() => editRecord(record)}
+                        className="text-cyan-400 hover:text-cyan-300 text-sm font-semibold"
+                      >
+                        Edit
+                      </button>
+
+                      <button
+                        onClick={() => deleteRecord(record._id)}
+                        className="text-red-400 hover:text-red-300 text-sm font-semibold"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </section>
