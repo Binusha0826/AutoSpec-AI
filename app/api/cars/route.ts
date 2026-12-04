@@ -1,8 +1,5 @@
 
-
-
 import { NextRequest, NextResponse } from "next/server";
-
 
 
 export type Car = {
@@ -181,11 +178,14 @@ const cars: Car[] = [
 
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url);
+    
+
+    const searchParams = request.nextUrl.searchParams;
 
     const q = (searchParams.get("q") ?? "").trim().toLowerCase();
     const brand = (searchParams.get("brand") ?? "").trim().toLowerCase();
     const color = (searchParams.get("color") ?? "").trim().toLowerCase();
+
     const yearParam = searchParams.get("year");
     const year = yearParam ? Number(yearParam) : null;
 
@@ -195,6 +195,7 @@ export async function GET(request: NextRequest) {
         { status: 400 }
       );
     }
+    
 
     const filteredCars = cars.filter((car) => {
       const matchesSearch =
